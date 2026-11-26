@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>İnteraktif Sesli Kitap Kütüphanesi</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- PDF.js Kütüphanesi -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .book-prose {
+      font-family: 'Lora', Georgia, serif;
+    }
+    .sentence-span {
+      transition: all 0.15s ease-in-out;
+      border-radius: 0.25rem;
+      padding: 0.05rem 0.15rem;
+      margin: 0 -0.05rem;
+      cursor: pointer;
+    }
+    .sentence-span:hover {
+      background-color: #fef08a;
+      color: #020617;
+    }
+    .sentence-active {
+      background-color: #fde047 !important;
+      color: #000000 !important;
+      font-weight: 600;
+      box-shadow: 0 0 0 2px #eab308;
+    }
+    .paragraph-active {
+      background-color: #f8fafc;
+      border-left: 4px solid #4f46e5 !important;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-950 h-screen flex flex-col overflow-hidden select-none sm:select-auto">
+
+  <!-- ÜST KONTROL BARI (HEADER) -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 z-30 shadow-sm shrink-0">
+    <div class="flex items-center gap-3">
+      <button id="mobileMenuBtn" onclick="toggleSidebar()" class="lg:hidden p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 transition" title="Bölümler Menüsü">
+        <i class="fas fa-bars text-lg"></i>
+      </button>
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <i class="fas fa-book-reader text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200" id="headerBookBadge">Kitap 1</span>
+            <span class="text-xs font-medium text-slate-500 hidden sm:inline" id="headerAuthor">Mark Twain</span>
+          </div>
+          <h1 class="text-sm sm:text-base font-extrabold text-slate-950 truncate max-w-[200px] sm:max-w-xs md:max-w-md" id="headerChapterTitle">
+            Yükleniyor...
+          </h1>
+        </div>
+      </div>
+    </div>
+
+    <!-- Orta: Ses & Hız -->
+    <div class="flex items-center flex-wrap gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+      <!-- SADECE İSTENEN 3 GOOGLE SESİ -->
+      <div class="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-slate-200 text-xs font-bold text-slate-800 shadow-sm">
+        <i class="fab fa-google text-indigo-600 text-sm"></i>
+        <select id="selectedGoogleVoice" onchange="changeGoogleVoice(this.value)" class="bg-transparent text-slate-900 text-xs font-extrabold focus:outline-none cursor-pointer">
+          <option value="Google US">Google US</option>
+          <option value="Google UK (F)" selected>Google UK (F)</option>
+          <option value="Google UK (M)">Google UK (M)</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-1.5 px-2 border-l border-slate-200">
+        <i class="fas fa-gauge-high text-slate-500 text-xs"></i>
+        <select id="speechRateSelect" onchange="changeSpeechRate(this.value)" class="bg-white text-slate-900 text-xs font-bold px-2 py-1.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          <option value="0.75">0.75x (Yavaş)</option>
+          <option value="0.9">0.90x (Rahat)</option>
+          <option value="1.0" selected>1.00x (Normal)</option>
+          <option value="1.15">1.15x (Akıcı)</option>
+          <option value="1.3">1.30x (Hızlı)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Sağ: Okuma Kontrolleri -->
+    <div class="flex items-center gap-2">
+      <button id="btnReadPage" onclick="readEntireChapter()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-sm transition flex items-center gap-2">
+        <i class="fas fa-play" id="readPageIcon"></i>
+        <span id="readPageText">Sayfayı Komple Oku</span>
+      </button>
+
+      <button id="btnPauseResume" onclick="togglePauseResume()" class="hidden px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm shadow-sm transition items-center gap-1.5" title="Duraklat / Devam Et">
+        <i class="fas fa-pause" id="pauseResumeIcon"></i>
+      </button>
+
+      <button id="btnStopSpeech" onclick="stopAllSpeech()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm shadow-sm transition flex items-center gap-1.5 opacity-50 pointer-events-none" title="Okumayı Durdur">
+        <i class="fas fa-stop"></i>
+        <span class="hidden md:inline">Durdur</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ANA GÖVDE -->
+  <div class="flex-1 flex overflow-hidden relative">
+    <div id="sidebarBackdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-950/50 z-20 hidden lg:hidden"></div>
+
+    <!-- SOL SIDEBAR -->
+    <aside id="sidebar" class="w-80 bg-white border-r border-slate-200 flex flex-col z-30 fixed lg:static inset-y-0 left-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+  <div class="p-3.5 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <i class="fas fa-book-open text-indigo-600 text-sm"></i>
+      <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">KÜTÜPHANE & KİTAPLAR</span>
+    </div>
+  </div>
+
+  <div class="p-3 border-b border-slate-200 space-y-3">
+    <button onclick="openAddBookModal()" class="w-full py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl border border-indigo-200 transition flex items-center justify-center gap-2 shadow-sm">
+      <i class="fas fa-file-pdf"></i> Kendi Kitabını Yükle (PDF/TXT)
+    </button>
+    <div class="relative">
+      <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+      <input type="text" id="chapterSearchInput" oninput="filterChapters(this.value)" placeholder="Kitap veya Bölüm ara..." class="w-full pl-9 pr-3 py-2 bg-slate-100 text-slate-900 placeholder-slate-400 text-xs font-medium rounded-xl border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+    </div>
+  </div>
+
+  <nav id="chapterListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+        <!-- JS ile doldurulur -->
+      </nav>
+
+      <div class="p-3 border-t border-slate-200 bg-slate-50 text-xs text-slate-600 flex items-center justify-between">
+    <span class="flex items-center gap-1.5 font-medium">
+      <i class="fas fa-circle-info text-indigo-600"></i>
+      <span>Cümleye tıkla = Tek cümle oku</span>
+    </span>
+    <button onclick="changeFontSize()" class="px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold text-slate-800 hover:bg-slate-100" title="Yazı Boyutunu Değiştir">
+      Aa
+    </button>
+  </div>
+</aside>
+
+<!-- ANA OKUMA ALANI -->
+<main id="mainScrollArea" class="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 scroll-smooth">
+
+  <div class="w-full mx-auto bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-medium text-slate-800">
+          <span class="flex items-center gap-1.5 bg-amber-50 text-amber-900 border border-amber-200 px-3 py-1.5 rounded-xl font-semibold">
+            <i class="fas fa-mouse-pointer text-amber-600"></i>
+            <span>Cümleye tıklayın: Sadece o cümleyi okur.</span>
+          </span>
+          <span class="flex items-center gap-1.5 bg-indigo-50 text-indigo-900 border border-indigo-200 px-3 py-1.5 rounded-xl font-semibold">
+            <i class="fas fa-paragraph text-indigo-600"></i>
+            <span>Paragrafı Oku</span>
+          </span>
+          <span class="flex items-center gap-1.5 bg-emerald-50 text-emerald-900 border border-emerald-200 px-3 py-1.5 rounded-xl font-semibold">
+            <i class="fas fa-language text-emerald-600"></i>
+            <span>Çevir</span>
+          </span>
+          <span class="flex items-center gap-1.5 bg-sky-50 text-sky-900 border border-sky-200 px-3 py-1.5 rounded-xl font-semibold">
+            <i class="fas fa-book text-sky-600"></i>
+            <span>Sözlük (Çift Tıkla)</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+          <button onclick="prevChapter()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 transition flex items-center gap-1.5">
+            <i class="fas fa-arrow-left"></i> Önceki
+          </button>
+          <button onclick="nextChapter()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 transition flex items-center gap-1.5">
+        Sonraki <i class="fas fa-arrow-right"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Bölüm Başlık Kartı -->
+  <div class="w-full mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5 mb-6">
+      <div>
+            <span id="chapterSubLabel" class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 block mb-1">THE ADVENTURES OF HUCKLEBERRY FINN</span>
+            <h2 id="chapterMainHeading" class="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">CHAPTER I</h2>
+          </div>
+          <div>
+            <button onclick="readEntireChapter()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-sm transition flex items-center gap-2">
+              <i class="fas fa-volume-high"></i>
+              <span>Bu Bölümü Baştan Sona Oku</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- İçerik Alanı -->
+        <div id="chapterContentContainer" class="space-y-5 book-prose text-slate-950 text-lg leading-relaxed">
+          <!-- Paragraflar JS ile yüklenir -->
+        </div>
+
+        <div class="mt-10 pt-6 border-t border-slate-200 flex items-center justify-between gap-4">
+          <button onclick="prevChapter()" class="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-sm transition flex items-center gap-2">
+            <i class="fas fa-chevron-left"></i>
+            <span>Önceki Bölüm</span>
+          </button>
+          <button onclick="scrollToTop()" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition" title="Sayfa Başına Dön">
+            <i class="fas fa-arrow-up"></i>
+          </button>
+          <button onclick="nextChapter()" class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition flex items-center gap-2">
+            <span>Sonraki Bölüm</span>
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- SABİT ALT DURUM ÇUBUĞU -->
+  <footer class="bg-white border-t border-slate-200 px-4 py-2.5 z-30 shadow-md shrink-0">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 flex-1 min-w-[240px]">
+        <div id="liveAudioPulse" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 transition">
+          <i class="fas fa-wave-square text-sm"></i>
+        </div>
+        <div class="truncate">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400" id="readingModeLabel">SES DURUMU: HAZIR (CÜMLEYE VEYA BUTONA TIKLAYIN)</div>
+          <p class="text-xs sm:text-sm font-bold text-slate-900 truncate" id="activeSentencePreview">
+            Okumak istediğiniz cümlenin üzerine tıklayın veya "Sayfayı Komple Oku" butonunu kullanın.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-5 text-xs border-l border-slate-200 pl-4">
+        <div>
+          <span class="text-slate-400 font-bold block text-[10px]">OKUNAN CÜMLE</span>
+          <span id="statReadSentences" class="text-emerald-700 font-black text-base sm:text-lg">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400 font-bold block text-[10px]">PARAGRAF</span>
+          <span id="statParagraphCount" class="text-indigo-700 font-black text-base sm:text-lg">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400 font-bold block text-[10px]">AKTİF BÖLÜM</span>
+          <span id="statCurrentChapter" class="text-slate-900 font-black text-base sm:text-lg">1 / 1</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- BİLDİRİM TOAST ALANI -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- SÖZLÜK MODALI (TÜRKÇE + İNGİLİZCE + SESLENDİRME) -->
+  <div id="dictionaryModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 relative flex flex-col max-h-[90vh]">
+      <button onclick="closeDictionary()" class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition">
+        <i class="fas fa-times"></i>
+      </button>
+      
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 pr-8">
+        <div>
+          <h3 id="dictWord" class="text-2xl font-black text-slate-900 capitalize">...</h3>
+          <span id="dictPhonetic" class="text-xs font-mono text-slate-500"></span>
+        </div>
+        <button onclick="pronounceDictWord()" class="w-10 h-10 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white transition flex items-center justify-center shadow-xs" title="Kelimeyi Dinle">
+          <i class="fas fa-volume-high text-base"></i>
+        </button>
+      </div>
+      
+      <!-- Türkçe Anlamı Kartı -->
+      <div class="bg-emerald-50 border border-emerald-200/80 rounded-xl p-3.5">
+        <div class="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 uppercase tracking-wide mb-1">
+          <span>🇹🇷</span> <span>Türkçe Anlamı</span>
+        </div>
+        <div id="dictTranslation" class="text-base font-extrabold text-emerald-950">Yükleniyor...</div>
+      </div>
+      
+      <!-- İngilizce Detaylı Açıklamalar -->
+      <div class="space-y-1.5 flex-1 overflow-hidden flex flex-col">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-slate-500 uppercase tracking-wide">
+          <span>🇬🇧</span> <span>English Definitions</span>
+        </div>
+        <div id="dictMeanings" class="overflow-y-auto text-sm text-slate-700 space-y-2 pr-1 flex-1">
+          <div class="flex items-center justify-center py-4">
+            <i class="fas fa-spinner fa-spin text-indigo-500 text-2xl"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KİTAP ADI DÜZENLEME MODALI -->
+  <div id="renameBookModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+          <i class="fas fa-pen text-indigo-600"></i> Kitap Adını Değiştir
+        </h3>
+        <button onclick="closeRenameModal()" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+          <i class="fas fa-times text-xs"></i>
+        </button>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Yeni Kitap Adı</label>
+        <input type="text" id="renameBookInput" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Kitap adını girin...">
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button onclick="closeRenameModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Vazgeç</button>
+        <button onclick="confirmRenameBook()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KİTAP SİLME ONAY MODALI -->
+  <div id="deleteBookModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3 text-rose-600">
+        <div class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
+          <i class="fas fa-trash-can text-lg"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Kitabı Sil</h3>
+          <p class="text-xs text-slate-500">Bu işlem geri alınamaz.</p>
+        </div>
+      </div>
+      <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 break-words" id="deleteBookTitleDisplay">
+        Kitap Adı
+      </div>
+      <p class="text-xs text-slate-600 font-medium">Bu kitabı kütüphanenizden tamamen kaldırmak istediğinize emin misiniz?</p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Vazgeç</button>
+        <button onclick="confirmDeleteBook()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+          <i class="fas fa-trash"></i> Evet, Sil
+        </button>
+      </div>
+    </div>
+  </div>
+
+<!-- KİTAP EKLE MODALI (PDF/TXT YÜKLEME) -->
+<div id="addBookModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+<div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 relative">
+  <button onclick="closeAddBookModal()" class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition">
+    <i class="fas fa-times"></i>
+  </button>
+  <h2 class="text-xl font-black text-indigo-700">Yeni Kitap Yükle (PDF / TXT)</h2>
+  <p class="text-sm text-slate-500">Bilgisayarınızdaki veya telefonunuzdaki PDF/TXT dosyalarını yükleyin. Kitap otomatik olarak bölümlere ayrılacak ve kütüphanenize (tarayıcı hafızasına) kaydedilecektir.</p>
+  
+  <div class="space-y-3 mt-4">
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">Kitap Adı *</label>
+      <input type="text" id="newBookTitle" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" placeholder="Örn: David Copperfield">
+    </div>
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">Yazar</label>
+      <input type="text" id="newBookAuthor" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" placeholder="Örn: Charles Dickens">
+    </div>
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">Bölüm Ayırıcı Kelime</label>
+      <input type="text" id="newBookSplitter" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" value="CHAPTER" placeholder="Örn: CHAPTER, Chapter, BÖLÜM">
+    </div>
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">Dosya (PDF veya TXT) *</label>
+      <input type="file" id="newBookFile" accept=".pdf,.txt" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer">
+    </div>
+  </div>
+
+  <div class="pt-4 flex justify-end">
+    <button id="btnProcessBook" onclick="processNewBook()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 transition">
+      <i class="fas fa-upload"></i> İşle ve Kütüphaneye Ekle
+    </button>
+  </div>
+  <div id="addBookStatus" class="hidden text-sm font-bold text-amber-600 mt-2 text-center bg-amber-50 py-2 rounded-lg border border-amber-200">
+    <i class="fas fa-spinner fa-spin mr-2"></i>İşleniyor, lütfen bekleyin (PDF boyutuna göre sürebilir)...
+  </div>
+</div>
+</div>
+
+<script>
+// PDF.js Worker Tanımlaması
+const pdfjsLib = window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+// BAŞLANGIÇ KÜTÜPHANE VERİTABANI
+const INITIAL_HUCK_FINN_CHAPTERS = [
+  { id: "hf-notice", title: "Notice & Explanatory", content: "NOTICE. PERSONS attempting to find a motive in this narrative will be prosecuted; persons attempting to find a moral in it will be banished; persons attempting to find a plot in it will be shot." },
+  { id: "hf-ch1", title: "Chapter I", content: "YOU don't know about me without you have read a book by the name of The Adventures of Tom Sawyer; but that ain't no matter. That book was made by Mr. Mark Twain, and he told the truth, mainly." }
+];
+
+const LIBRARY_BOOKS = [
+  { id: "huck-finn", title: "1 - The Adventures of Huckleberry Finn (Örnek)", author: "Mark Twain", badge: "Örnek", isOpen: true, chapters: INITIAL_HUCK_FINN_CHAPTERS }
+];
+
+let currentBookIndex = 0;
+let currentChapterIndex = 0;
+let selectedGoogleVoiceKey = 'Google UK (F)';
+let speechRate = 1.0;
+let availableVoices = [];
+
+let isReading = false;
+let isPaused = false;
+let readingQueue = [];
+let currentQueueIndex = 0;
+let totalSentencesReadCount = 0;
+let currentFontSizeIndex = 1;
+const FONT_SIZE_CLASSES = ['text-base', 'text-lg', 'text-xl', 'text-2xl'];
+
+// Modal ID Takipçileri
+let bookIndexToRename = -1;
+let bookIndexToDelete = -1;
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  const toast = document.createElement('div');
+  const bgColors = {
+    success: 'bg-emerald-600 text-white',
+    error: 'bg-rose-600 text-white',
+    warning: 'bg-amber-500 text-white',
+    info: 'bg-slate-900 text-white'
+  };
+  const icons = {
+    success: 'fa-check-circle',
+    error: 'fa-triangle-exclamation',
+    warning: 'fa-circle-exclamation',
+    info: 'fa-circle-info'
+  };
+  toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 transform transition-all duration-300 translate-y-[-10px] opacity-0 ${bgColors[type] || bgColors.info}`;
+  toast.innerHTML = `<i class="fas ${icons[type] || icons.info}"></i><span>${message}</span>`;
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => {
+    toast.classList.remove('translate-y-[-10px]', 'opacity-0');
+    toast.classList.add('translate-y-0', 'opacity-100');
+  });
+
+  setTimeout(() => {
+    toast.classList.add('opacity-0', 'translate-y-[-10px]');
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+function loadLibraryFromLocal() {
+  try {
+    // Silinmiş varsayılan kitapları kütüphaneden çıkar
+    const deletedIds = JSON.parse(localStorage.getItem('deletedHardcodedBooks') || '[]');
+    for (let i = LIBRARY_BOOKS.length - 1; i >= 0; i--) {
+        if (deletedIds.includes(LIBRARY_BOOKS[i].id)) {
+            LIBRARY_BOOKS.splice(i, 1);
+        }
+    }
+
+    // Yeniden adlandırılan varsayılan kitapların isimlerini güncelle
+    const renamed = JSON.parse(localStorage.getItem('renamedHardcodedBooks') || '{}');
+    LIBRARY_BOOKS.forEach(b => {
+        if(renamed[b.id]) b.title = renamed[b.id];
+    });
+
+    // Eklenen özel kitapları yükle
+    const saved = localStorage.getItem('myAudioBooks');
+    if (saved) {
+      const customBooks = JSON.parse(saved);
+      LIBRARY_BOOKS.push(...customBooks);
+    }
+  } catch (e) {
+    console.error("Local kütüphane yüklenemedi:", e);
+  }
+}
+
+function saveLibraryToLocal() {
+  const renamed = JSON.parse(localStorage.getItem('renamedHardcodedBooks') || '{}');
+  const customBooks = [];
+  
+  LIBRARY_BOOKS.forEach(b => {
+      if (b.id.startsWith('custom-book-')) {
+          customBooks.push(b);
+      } else {
+          renamed[b.id] = b.title;
+      }
+  });
+
+  try {
+    localStorage.setItem('renamedHardcodedBooks', JSON.stringify(renamed));
+    localStorage.setItem('myAudioBooks', JSON.stringify(customBooks));
+  } catch (e) {
+    console.warn("LocalStorage dolu olabilir.");
+  }
+}
+
+// YENİ DÜZENLEME (RENAME) MODALI
+function openRenameModal(bIdx) {
+  bookIndexToRename = bIdx;
+  const book = LIBRARY_BOOKS[bIdx];
+  if (!book) return;
+  const input = document.getElementById('renameBookInput');
+  input.value = book.title;
+  const modal = document.getElementById('renameBookModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => input.focus(), 50);
+}
+
+function closeRenameModal() {
+  const modal = document.getElementById('renameBookModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+  bookIndexToRename = -1;
+}
+
+function confirmRenameBook() {
+  if (bookIndexToRename < 0 || bookIndexToRename >= LIBRARY_BOOKS.length) {
+    closeRenameModal();
+    return;
+  }
+  const input = document.getElementById('renameBookInput');
+  const newTitle = input.value.trim();
+  if (newTitle) {
+    LIBRARY_BOOKS[bookIndexToRename].title = newTitle;
+    saveLibraryToLocal();
+    renderChapterSidebar(document.getElementById('chapterSearchInput').value);
+    if (bookIndexToRename === currentBookIndex) renderCurrentChapter();
+    showToast("Kitap adı güncellendi.", "success");
+  }
+  closeRenameModal();
+}
+
+// YENİ SİLME (DELETE) MODALI
+function openDeleteModal(bIdx) {
+  bookIndexToDelete = bIdx;
+  const book = LIBRARY_BOOKS[bIdx];
+  if (!book) return;
+  document.getElementById('deleteBookTitleDisplay').textContent = book.title;
+  const modal = document.getElementById('deleteBookModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeDeleteModal() {
+  const modal = document.getElementById('deleteBookModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+  bookIndexToDelete = -1;
+}
+
+function confirmDeleteBook() {
+  if (bookIndexToDelete < 0 || bookIndexToDelete >= LIBRARY_BOOKS.length) {
+    closeDeleteModal();
+    return;
+  }
+  
+  const book = LIBRARY_BOOKS[bookIndexToDelete];
+  if (!book.id.startsWith('custom-book-')) {
+    let deletedIds = JSON.parse(localStorage.getItem('deletedHardcodedBooks') || '[]');
+    if (!deletedIds.includes(book.id)) {
+      deletedIds.push(book.id);
+      localStorage.setItem('deletedHardcodedBooks', JSON.stringify(deletedIds));
+    }
+  }
+
+  LIBRARY_BOOKS.splice(bookIndexToDelete, 1);
+  saveLibraryToLocal();
+
+  if (LIBRARY_BOOKS.length === 0) {
+    currentBookIndex = -1;
+    currentChapterIndex = -1;
+  } else if (currentBookIndex >= LIBRARY_BOOKS.length) {
+    currentBookIndex = Math.max(0, LIBRARY_BOOKS.length - 1);
+    currentChapterIndex = 0;
+  } else if (currentBookIndex === bookIndexToDelete) {
+    currentChapterIndex = 0;
+  }
+
+  renderChapterSidebar(document.getElementById('chapterSearchInput').value);
+  renderCurrentChapter();
+  closeDeleteModal();
+  showToast("Kitap silindi.", "info");
+}
+
+function openAddBookModal() {
+  document.getElementById('newBookTitle').value = '';
+  document.getElementById('newBookAuthor').value = '';
+  document.getElementById('newBookFile').value = '';
+  document.getElementById('addBookStatus').classList.add('hidden');
+  const modal = document.getElementById('addBookModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeAddBookModal() {
+  const modal = document.getElementById('addBookModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+async function processNewBook() {
+  const title = document.getElementById('newBookTitle').value.trim();
+  const author = document.getElementById('newBookAuthor').value.trim() || 'Bilinmiyor';
+  const splitter = document.getElementById('newBookSplitter').value || 'CHAPTER';
+  const fileInput = document.getElementById('newBookFile');
+  const statusEl = document.getElementById('addBookStatus');
+
+  if (!title) {
+    showToast("Lütfen kitap adı girin.", "warning");
+    return;
+  }
+  if (!fileInput.files.length) {
+    showToast("Lütfen bir PDF veya TXT dosyası seçin.", "warning");
+    return;
+  }
+
+  const file = fileInput.files[0];
+  statusEl.classList.remove('hidden');
+  statusEl.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Dosya okunuyor, lütfen bekleyin (PDF boyutu büyükse zaman alabilir)...';
+  document.getElementById('btnProcessBook').disabled = true;
+
+  try {
+    let text = "";
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith('.pdf')) {
+      text = await extractTextFromPDF(file);
+    } else {
+      text = await file.text();
+    }
+
+    statusEl.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Bölümlere ayrılıyor...';
+    const chapters = parseTextIntoChapters(text, splitter);
+
+    if (chapters.length === 0) {
+      showToast("Ayırıcı kelime (" + splitter + ") bulunamadı.", "error");
+      document.getElementById('btnProcessBook').disabled = false;
+      statusEl.classList.add('hidden');
+      return;
+    }
+
+    const newBook = {
+      id: 'custom-book-' + Date.now(),
+      title: title,
+      author: author,
+      badge: "Eklenen",
+      isOpen: true,
+      chapters: chapters
+    };
+
+    LIBRARY_BOOKS.push(newBook);
+    saveLibraryToLocal();
+    
+    closeAddBookModal();
+    currentBookIndex = LIBRARY_BOOKS.length - 1;
+    currentChapterIndex = 0;
+    
+    LIBRARY_BOOKS.forEach((b, idx) => b.isOpen = (idx === currentBookIndex));
+    
+    renderChapterSidebar();
+    renderCurrentChapter();
+    scrollToTop();
+    showToast(`"${title}" başarıyla kütüphaneye eklendi!`, "success");
+
+  } catch (error) {
+    console.error(error);
+    showToast("Dosya işlenirken hata oluştu: " + error.message, "error");
+  }
+  
+  document.getElementById('btnProcessBook').disabled = false;
+  statusEl.classList.add('hidden');
+}
+
+async function extractTextFromPDF(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let fullText = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const textContent = await page.getTextContent();
+    const pageText = textContent.items.map(item => item.str).join(' ');
+    fullText += pageText + '\n\n';
+  }
+  return fullText;
+}
+
+function parseTextIntoChapters(text, splitter) {
+  const regex = new RegExp("\\b" + splitter + "\\b", "i");
+  const parts = text.split(regex);
+  const chapters = [];
+  
+  if (parts[0] && parts[0].trim().length > 10) {
+    chapters.push({
+      id: 'ch-0',
+      title: 'Giriş / Preface',
+      content: parts[0].trim()
+    });
+  }
+
+  for (let i = 1; i < parts.length; i++) {
+    let part = parts[i].trim();
+    if (part.length < 5) continue;
+
+    const firstNewline = part.indexOf('\n');
+    let titleSuffix = "";
+    let content = part;
+
+    if (firstNewline !== -1 && firstNewline < 150) {
+      titleSuffix = part.substring(0, firstNewline).trim();
+      content = part.substring(firstNewline).trim();
+    } else {
+      titleSuffix = part.substring(0, 30).trim() + "...";
+    }
+
+    chapters.push({
+      id: `ch-${i}`,
+      title: `${splitter} ${titleSuffix}`,
+      content: content
+    });
+  }
+  return chapters;
+}
+
+// Global Utterance referansı (Tarayıcının Garbage Collector takılmasını önler)
+let currentUtterance = null;
+let speechKeepAliveTimer = null;
+
+function changeGoogleVoice(val) {
+  selectedGoogleVoiceKey = val;
+  localStorage.setItem('chosen_google_voice', val);
+  showToast(`Ses seçildi: ${val}`, 'success');
+
+  if (isReading && !isPaused) {
+    window.speechSynthesis.cancel();
+    speakCurrentQueueItem();
+  }
+}
+
+function getSelectedVoiceObject() {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+
+  const key = selectedGoogleVoiceKey || 'Google UK (F)';
+
+  if (key === 'Google US') {
+    // 1) Google US English
+    let v = voices.find(x => x.name.includes('Google') && (x.lang === 'en-US' || x.lang.includes('US')));
+    // 2) Diğer doğal US kadın sesleri (Zira hariç)
+    if (!v) v = voices.find(x => (x.lang === 'en-US' || x.lang.includes('US')) && !x.name.toLowerCase().includes('zira') && (x.name.includes('Natural') || x.name.includes('Jenny') || x.name.includes('Aria') || x.name.includes('Samantha')));
+    // 3) Herhangi bir US sesi
+    if (!v) v = voices.find(x => x.lang === 'en-US' || x.lang.includes('US'));
+    return v || voices[0];
+  } else if (key === 'Google UK (F)') {
+    // 1) Google UK English Female
+    let v = voices.find(x => x.name.includes('Google') && (x.lang === 'en-GB' || x.lang.includes('GB')) && (x.name.includes('Female') || !x.name.includes('Male')));
+    // 2) Diğer doğal UK kadın sesleri
+    if (!v) v = voices.find(x => (x.lang === 'en-GB' || x.lang.includes('GB')) && (x.name.includes('Natural') || x.name.includes('Sonia') || x.name.includes('Libby') || x.name.includes('Hazel') || x.name.includes('Female')));
+    // 3) Herhangi bir UK sesi
+    if (!v) v = voices.find(x => x.lang === 'en-GB' || x.lang.includes('GB'));
+    return v || voices[0];
+  } else if (key === 'Google UK (M)') {
+    // 1) Google UK English Male
+    let v = voices.find(x => x.name.includes('Google') && (x.lang === 'en-GB' || x.lang.includes('GB')) && x.name.includes('Male'));
+    // 2) Diğer UK erkek sesleri (George, Ryan vb.)
+    if (!v) v = voices.find(x => (x.lang === 'en-GB' || x.lang.includes('GB')) && (x.name.includes('Male') || x.name.includes('George') || x.name.includes('Ryan') || x.name.includes('Oliver')));
+    // 3) Herhangi bir UK sesi
+    if (!v) v = voices.find(x => x.lang === 'en-GB' || x.lang.includes('GB'));
+    return v || voices[0];
+  }
+
+  return voices[0];
+}
+
+function initVoices() {
+  if (!('speechSynthesis' in window)) return;
+  availableVoices = window.speechSynthesis.getVoices();
+
+  const saved = localStorage.getItem('chosen_google_voice');
+  if (saved) {
+    selectedGoogleVoiceKey = saved;
+    const sel = document.getElementById('selectedGoogleVoice');
+    if (sel) sel.value = saved;
+  }
+
+  if (speechSynthesis.onvoiceschanged !== undefined) {
+    speechSynthesis.onvoiceschanged = () => {
+      availableVoices = window.speechSynthesis.getVoices();
+    };
+  }
+}
+
+function changeSpeechRate(rate) {
+  speechRate = parseFloat(rate);
+}
+
+function splitIntoSentences(text) {
+      const result = text.match(/[^.!?]+[.!?]+["']?\s*/g);
+      return result ? result.map(s => s.trim()) : [text];
+    }
+
+    function toggleBookTab(bIdx) {
+      const book = LIBRARY_BOOKS[bIdx];
+      if (!book) return;
+      if (currentBookIndex !== bIdx) {
+        currentBookIndex = bIdx;
+        currentChapterIndex = 0;
+        LIBRARY_BOOKS.forEach((b, idx) => b.isOpen = (idx === bIdx));
+      } else {
+        book.isOpen = !book.isOpen;
+      }
+      renderChapterSidebar(document.getElementById('chapterSearchInput').value);
+      renderCurrentChapter();
+      scrollToTop();
+    }
+
+    function selectBookAndChapter(bIdx, cIdx) {
+      currentBookIndex = bIdx;
+      currentChapterIndex = cIdx;
+      LIBRARY_BOOKS[bIdx].isOpen = true;
+      renderChapterSidebar(document.getElementById('chapterSearchInput').value);
+      renderCurrentChapter();
+      scrollToTop();
+
+      const sidebar = document.getElementById('sidebar');
+      if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        toggleSidebar();
+      }
+    }
+
+    function renderChapterSidebar(filterText = '') {
+      const container = document.getElementById('chapterListContainer');
+      const query = filterText.trim().toLowerCase();
+
+      if (LIBRARY_BOOKS.length === 0) {
+        container.innerHTML = `
+          <div class="p-4 text-center text-slate-500 text-xs">
+            <i class="fas fa-book-open text-2xl text-slate-300 mb-2 block"></i>
+            Kütüphanenizde henüz kitap yok.<br>Üstteki butondan PDF veya TXT yükleyin.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = LIBRARY_BOOKS.map((book, bIdx) => {
+        const isCurrent = (bIdx === currentBookIndex);
+        const filtered = book.chapters.map((ch, cIdx) => ({ ...ch, origIdx: cIdx }))
+          .filter(ch => !query || book.title.toLowerCase().includes(query) || ch.title.toLowerCase().includes(query));
+
+        if (query && filtered.length === 0) return '';
+        const isExpanded = query ? true : Boolean(book.isOpen);
+
+        const listHtml = filtered.map(ch => {
+          const isActive = isCurrent && (ch.origIdx === currentChapterIndex);
+          return `
+            <button onclick="selectBookAndChapter(${bIdx}, ${ch.origIdx})" class="w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-between gap-2 ${isActive ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-300' : 'text-slate-800 hover:bg-slate-100'}">
+              <div class="flex items-center gap-2.5 truncate">
+                <span class="w-5 h-5 rounded-md text-[10px] font-extrabold flex items-center justify-center shrink-0 ${isActive ? 'bg-indigo-800 text-white' : 'bg-slate-200 text-slate-700'}">${ch.origIdx === 0 ? '★' : ch.origIdx}</span>
+                <span class="truncate">${ch.title}</span>
+              </div>
+              ${isActive ? '<i class="fas fa-volume-high text-[11px] shrink-0"></i>' : ''}
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="rounded-2xl border ${isCurrent ? 'border-indigo-300 bg-indigo-50/30' : 'border-slate-200 bg-white'} overflow-hidden shadow-2xs transition">
+            <div class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 transition ${isCurrent ? 'bg-indigo-600 text-white font-extrabold' : 'bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold'}">
+              <div onclick="toggleBookTab(${bIdx})" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer select-none">
+                <i class="fas fa-book ${isCurrent ? 'text-indigo-200' : 'text-indigo-600'} text-sm shrink-0"></i>
+                <div class="truncate">
+                  <div class="text-xs sm:text-sm truncate leading-tight">${book.title}</div>
+                  <div class="text-[10px] font-medium ${isCurrent ? 'text-indigo-100' : 'text-slate-500'}">${book.author} • ${book.chapters.length} Bölüm</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="openRenameModal(${bIdx})" class="w-7 h-7 rounded-lg flex items-center justify-center transition ${isCurrent ? 'hover:bg-indigo-700 text-indigo-100 hover:text-white' : 'hover:bg-slate-200 text-slate-500 hover:text-slate-900'}" title="Kitap Adını Düzenle">
+                  <i class="fas fa-pen text-[11px]"></i>
+                </button>
+                <button type="button" onclick="openDeleteModal(${bIdx})" class="w-7 h-7 rounded-lg flex items-center justify-center transition ${isCurrent ? 'hover:bg-rose-600 text-indigo-100 hover:text-white' : 'hover:bg-rose-100 text-slate-500 hover:text-rose-600'}" title="Kitabı Sil">
+                  <i class="fas fa-trash text-[11px]"></i>
+                </button>
+                <button type="button" onclick="toggleBookTab(${bIdx})" class="w-7 h-7 rounded-lg flex items-center justify-center transition ${isCurrent ? 'text-indigo-200 hover:bg-indigo-700' : 'text-slate-400 hover:bg-slate-200'}">
+                  <i class="fas fa-chevron-${isExpanded ? 'up' : 'down'} text-xs"></i>
+                </button>
+              </div>
+            </div>
+            <div class="${isExpanded ? 'block' : 'hidden'} p-2 space-y-1 bg-white border-t border-slate-100 max-h-80 overflow-y-auto">
+              ${listHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCurrentChapter() {
+      stopAllSpeech();
+      
+      if (LIBRARY_BOOKS.length === 0 || currentBookIndex < 0) {
+        document.getElementById('headerBookBadge').textContent = 'BOŞ';
+        document.getElementById('headerAuthor').textContent = '';
+        document.getElementById('headerChapterTitle').textContent = 'Kütüphanenizde kitap bulunmuyor';
+        document.getElementById('chapterSubLabel').textContent = '';
+        document.getElementById('chapterMainHeading').textContent = 'Lütfen Kitap Yükleyin';
+        document.getElementById('statCurrentChapter').textContent = '0 / 0';
+        document.getElementById('statParagraphCount').textContent = '0';
+        document.getElementById('chapterContentContainer').innerHTML = '<p class="text-slate-500 text-center py-10 font-medium">Kütüphaneniz boş. Sol menüden kendi kitaplarınızı yükleyebilirsiniz.</p>';
+        return;
+      }
+
+      const book = LIBRARY_BOOKS[currentBookIndex];
+      const chapter = book.chapters[currentChapterIndex] || book.chapters[0];
+
+      document.getElementById('headerBookBadge').textContent = book.badge;
+      document.getElementById('headerAuthor').textContent = book.author;
+      document.getElementById('headerChapterTitle').textContent = `${book.title} — ${chapter.title}`;
+      document.getElementById('chapterSubLabel').textContent = `${book.title} • ${book.author}`;
+      document.getElementById('chapterMainHeading').textContent = chapter.title;
+      document.getElementById('statCurrentChapter').textContent = `${currentChapterIndex + 1} / ${book.chapters.length}`;
+
+      const rawParagraphs = chapter.content.split(/\n\s*\n/).map(p => p.replace(/\n/g, ' ').trim()).filter(p => p.length > 0);
+      document.getElementById('statParagraphCount').textContent = rawParagraphs.length;
+
+      const container = document.getElementById('chapterContentContainer');
+      container.innerHTML = rawParagraphs.map((paraText, pIdx) => {
+        const sentences = splitIntoSentences(paraText);
+        const pId = `para-${pIdx}`;
+        const sentHtml = sentences.map((sText, sIdx) => {
+          const sId = `sent-${pIdx}-${sIdx}`;
+          const esc = sText.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          return `<span id="${sId}" data-para-id="${pId}" data-sentence="${esc}" onclick="readSingleSentence('${sId}')" class="sentence-span" title="Bu cümleyi sesli dinle">${sText}</span>`;
+        }).join(' ');
+
+        return `
+          <div id="${pId}" class="group relative bg-white hover:bg-slate-50/70 p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-xs transition">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100 font-sans">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Paragraf #${pIdx + 1}</span>
+              <div class="flex items-center gap-2">
+                <button onclick="translateParagraph('${pId}')" class="px-3 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs">
+                  <i class="fas fa-language text-sm"></i><span>Çevir</span>
+                </button>
+                <button onclick="readParagraph('${pId}')" class="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs">
+                  <i class="fas fa-play text-[10px]"></i><span>Paragrafı Oku</span>
+                </button>
+              </div>
+            </div>
+            <p class="leading-relaxed text-slate-950">${sentHtml}</p>
+            <div id="trans-${pId}" class="hidden mt-4 p-4 bg-emerald-50/50 border-l-4 border-emerald-500 rounded-r-xl text-sm text-emerald-950 font-medium"></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function readSingleSentence(sId) {
+      const el = document.getElementById(sId);
+      if (!el) return;
+      stopAllSpeech();
+      readingQueue = [{ text: el.getAttribute('data-sentence'), sentenceId: sId, paragraphId: el.getAttribute('data-para-id') }];
+      currentQueueIndex = 0;
+      startQueuePlayback("TEK CÜMLE OKUNUYOR");
+    }
+
+    function readParagraph(pId) {
+      const el = document.getElementById(pId);
+      if (!el) return;
+      stopAllSpeech();
+      const spans = el.querySelectorAll('.sentence-span');
+      readingQueue = Array.from(spans).map(sp => ({
+        text: sp.getAttribute('data-sentence'),
+        sentenceId: sp.id,
+        paragraphId: pId
+      }));
+      if (readingQueue.length === 0) return;
+      currentQueueIndex = 0;
+      startQueuePlayback("PARAGRAF OKUNUYOR");
+    }
+
+    function readEntireChapter() {
+      if (isReading) {
+        stopAllSpeech();
+        return;
+      }
+      const allSpans = document.querySelectorAll('.sentence-span');
+      readingQueue = Array.from(allSpans).map(sp => ({
+        text: sp.getAttribute('data-sentence'),
+        sentenceId: sp.id,
+        paragraphId: sp.getAttribute('data-para-id')
+      }));
+      if (readingQueue.length === 0) return;
+      currentQueueIndex = 0;
+      startQueuePlayback("TÜM BÖLÜM OKUNUYOR");
+    }
+
+    function startQueuePlayback(modeText) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      isReading = true;
+      isPaused = false;
+      updateAudioControlsUI(modeText);
+      speakCurrentQueueItem();
+    }
+
+    function speakCurrentQueueItem() {
+      if (!isReading || currentQueueIndex >= readingQueue.length) {
+        stopAllSpeech();
+        return;
+      }
+      const item = readingQueue[currentQueueIndex];
+      highlightActiveElements(item.sentenceId, item.paragraphId);
+      document.getElementById('activeSentencePreview').textContent = item.text;
+
+      // Chrome/Edge takılma önleyici: Utterance global değişkende tutulur
+      currentUtterance = new SpeechSynthesisUtterance(item.text);
+      const voice = getSelectedVoiceObject();
+      if (voice) {
+        currentUtterance.voice = voice;
+        currentUtterance.lang = voice.lang;
+      } else {
+        currentUtterance.lang = selectedGoogleVoiceKey.includes('US') ? 'en-US' : 'en-GB';
+      }
+
+      currentUtterance.rate = speechRate;
+      currentUtterance.pitch = 1.0;
+
+      currentUtterance.onend = () => {
+        clearInterval(speechKeepAliveTimer);
+        if (!isReading) return;
+        totalSentencesReadCount++;
+        document.getElementById('statReadSentences').textContent = totalSentencesReadCount;
+        currentQueueIndex++;
+        if (currentQueueIndex < readingQueue.length) {
+          speakCurrentQueueItem();
+        } else {
+          stopAllSpeech();
+        }
+      };
+
+      currentUtterance.onerror = (e) => {
+        clearInterval(speechKeepAliveTimer);
+        if (e.error === 'interrupted' || e.error === 'canceled') return;
+        currentQueueIndex++;
+        if (isReading && currentQueueIndex < readingQueue.length) {
+          speakCurrentQueueItem();
+        } else {
+          stopAllSpeech();
+        }
+      };
+
+      // Tarayıcı arka plan ses donma (timeout) koruyucusu
+      clearInterval(speechKeepAliveTimer);
+      speechKeepAliveTimer = setInterval(() => {
+        if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+          window.speechSynthesis.pause();
+          window.speechSynthesis.resume();
+        }
+      }, 10000);
+
+      window.speechSynthesis.speak(currentUtterance);
+    }
+
+    function togglePauseResume() {
+      if (!isReading) return;
+      const pIcon = document.getElementById('pauseResumeIcon');
+      if (!isPaused) {
+        window.speechSynthesis.pause();
+        isPaused = true;
+        pIcon.className = 'fas fa-play';
+        document.getElementById('readingModeLabel').textContent = 'SES DURUMU: DURAKLATILDI';
+      } else {
+        window.speechSynthesis.resume();
+        isPaused = false;
+        pIcon.className = 'fas fa-pause';
+        document.getElementById('readingModeLabel').textContent = 'SES DURUMU: OKUNUYOR';
+      }
+    }
+
+    function stopAllSpeech() {
+      clearInterval(speechKeepAliveTimer);
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      currentUtterance = null;
+      isReading = false;
+      isPaused = false;
+      readingQueue = [];
+      currentQueueIndex = 0;
+      clearHighlights();
+      updateAudioControlsUI("SES DURUMU: HAZIR");
+    }
+
+    function highlightActiveElements(sId, pId) {
+      clearHighlights();
+      const sEl = document.getElementById(sId);
+      const pEl = document.getElementById(pId);
+      if (pEl) pEl.classList.add('paragraph-active');
+      if (sEl) {
+        sEl.classList.add('sentence-active');
+        sEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function clearHighlights() {
+      document.querySelectorAll('.sentence-active').forEach(el => el.classList.remove('sentence-active'));
+      document.querySelectorAll('.paragraph-active').forEach(el => el.classList.remove('paragraph-active'));
+    }
+
+    function updateAudioControlsUI(modeText) {
+      const btnRead = document.getElementById('btnReadPage');
+      const rIcon = document.getElementById('readPageIcon');
+      const rText = document.getElementById('readPageText');
+      const btnPause = document.getElementById('btnPauseResume');
+      const btnStop = document.getElementById('btnStopSpeech');
+      const pulseBox = document.getElementById('liveAudioPulse');
+
+      document.getElementById('readingModeLabel').textContent = modeText;
+      if (isReading) {
+        rIcon.className = "fas fa-volume-high animate-pulse";
+        rText.textContent = "Okunuyor...";
+        btnPause.classList.remove('hidden');
+        btnPause.classList.add('flex');
+        btnStop.classList.remove('opacity-50', 'pointer-events-none');
+        pulseBox.className = "w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 animate-pulse";
+      } else {
+        rIcon.className = "fas fa-play";
+        rText.textContent = "Sayfayı Komple Oku";
+        btnPause.classList.add('hidden');
+        btnPause.classList.remove('flex');
+        btnStop.classList.add('opacity-50', 'pointer-events-none');
+        pulseBox.className = "w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0";
+      }
+    }
+
+    function prevChapter() {
+      if (currentChapterIndex > 0) selectBookAndChapter(currentBookIndex, currentChapterIndex - 1);
+    }
+
+    function nextChapter() {
+      const book = LIBRARY_BOOKS[currentBookIndex];
+      if (currentChapterIndex + 1 < book.chapters.length) selectBookAndChapter(currentBookIndex, currentChapterIndex + 1);
+    }
+
+    function filterChapters(q) {
+      renderChapterSidebar(q);
+    }
+
+    function scrollToTop() {
+      document.getElementById('mainScrollArea').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      sb.classList.toggle('-translate-x-full');
+      bd.classList.toggle('hidden');
+    }
+
+    function changeFontSize() {
+      const c = document.getElementById('chapterContentContainer');
+      c.classList.remove(...FONT_SIZE_CLASSES);
+      currentFontSizeIndex = (currentFontSizeIndex + 1) % FONT_SIZE_CLASSES.length;
+      c.classList.add(FONT_SIZE_CLASSES[currentFontSizeIndex]);
+    }
+
+    // Çeviri Motoru
+    async function translateParagraph(pId) {
+      const div = document.getElementById(`trans-${pId}`);
+      if (!div.classList.contains('hidden')) {
+        div.classList.add('hidden');
+        return;
+      }
+      const text = document.getElementById(pId).querySelector('p').textContent.trim();
+      div.classList.remove('hidden');
+      div.innerHTML = '<div class="flex items-center gap-2 text-emerald-600"><i class="fas fa-spinner fa-spin"></i><span>Çevriliyor...</span></div>';
+      try {
+        const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tr&dt=t&q=${encodeURIComponent(text)}`);
+        const data = await res.json();
+        div.innerHTML = data[0].map(item => item[0]).join(' ');
+      } catch (err) {
+        div.innerHTML = '<span class="text-rose-600 font-bold">Çeviri alınamadı.</span>';
+      }
+    }
+
+    // Sözlük (Çift Tıklama)
+    let currentDictWord = '';
+
+    document.addEventListener('dblclick', async () => {
+      const sel = window.getSelection().toString().trim().replace(/[^a-zA-Z]/g, '');
+      if (sel.length > 1) showDictionary(sel.toLowerCase());
+    });
+
+    async function showDictionary(word) {
+      currentDictWord = word;
+      const modal = document.getElementById('dictionaryModal');
+      const cont = document.getElementById('dictMeanings');
+      const transEl = document.getElementById('dictTranslation');
+      
+      document.getElementById('dictWord').textContent = word;
+      document.getElementById('dictPhonetic').textContent = "Telaffuz aranıyor...";
+      transEl.innerHTML = '<span class="text-xs text-emerald-700 flex items-center gap-1.5"><i class="fas fa-spinner fa-spin"></i> Türkçe çevirisi alınıyor...</span>';
+      cont.innerHTML = '<div class="flex items-center justify-center py-4 text-indigo-500"><i class="fas fa-spinner fa-spin text-2xl"></i></div>';
+      
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      // 1) Türkçe Çevirisini Çek
+      try {
+        const trRes = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tr&dt=t&q=${encodeURIComponent(word)}`);
+        if (trRes.ok) {
+           const trData = await trRes.json();
+           const translated = trData[0].map(item => item[0]).join(' ');
+           transEl.textContent = translated || 'Çeviri bulunamadı.';
+        } else {
+           transEl.textContent = 'Çeviri alınamadı.';
+        }
+      } catch(e) {
+         transEl.textContent = 'Çeviri servisine ulaşılamadı.';
+      }
+
+      // 2) İngilizce Sözlük Anlamlarını Çek
+      let engHtml = '';
+      try {
+        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${word}`);
+        if (res.ok) {
+          const data = await res.json();
+          const entry = data[0];
+          document.getElementById('dictPhonetic').textContent = entry.phonetic || (entry.phonetics && entry.phonetics[0] ? entry.phonetics[0].text : '');
+          
+          entry.meanings.forEach(m => {
+            engHtml += `<div class="bg-slate-50 p-3 rounded-xl border border-slate-100"><span class="font-extrabold text-indigo-600 capitalize text-xs">${m.partOfSpeech}</span><ul class="mt-2 space-y-1.5 list-disc list-inside">`;
+            m.definitions.slice(0, 3).forEach(d => engHtml += `<li class="text-slate-800">${d.definition}</li>`);
+            engHtml += `</ul></div>`;
+          });
+        } else {
+          document.getElementById('dictPhonetic').textContent = '';
+          engHtml = '<div class="text-slate-500 italic py-2 text-xs">İngilizce açıklama bulunamadı.</div>';
+        }
+      } catch (e) {
+        document.getElementById('dictPhonetic').textContent = '';
+        engHtml = '<div class="text-slate-500 italic py-2 text-xs">Sözlük verisi yüklenemedi.</div>';
+      }
+      
+      cont.innerHTML = engHtml;
+    }
+
+    function pronounceDictWord() {
+      if (!currentDictWord || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      currentUtterance = new SpeechSynthesisUtterance(currentDictWord);
+      const voice = getSelectedVoiceObject();
+      if (voice) {
+        currentUtterance.voice = voice;
+        currentUtterance.lang = voice.lang;
+      } else {
+        currentUtterance.lang = selectedGoogleVoiceKey.includes('US') ? 'en-US' : 'en-GB';
+      }
+      currentUtterance.rate = 0.9;
+      window.speechSynthesis.speak(currentUtterance);
+    }
+
+    function closeDictionary() {
+      const modal = document.getElementById('dictionaryModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+window.addEventListener('DOMContentLoaded', () => {
+  loadLibraryFromLocal();
+  initVoices();
+  renderChapterSidebar();
+  renderCurrentChapter();
+});
+</script>
+</body>
+</html>
